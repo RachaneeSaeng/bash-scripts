@@ -27,3 +27,4 @@ config.local.sh
 # If you *do* want to track executable permissions, remove or comment this out.
 # *.sh - If you want to ignore all .sh files, but this is usually not desired
 .claude/
+Example-projects/
