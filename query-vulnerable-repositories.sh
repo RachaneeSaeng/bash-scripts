@@ -37,7 +37,7 @@ while [ "$HAS_NEXT" == "true" ]; do
   fi
 
     RESPONSE=$(gh api graphql -f query="query {
-        organization(login: \"$ORG\") {
+        user(login: \"$ORG\") {
         repositories(first: 20$AFTER) {
             nodes {
                 nameWithOwner
@@ -58,7 +58,7 @@ while [ "$HAS_NEXT" == "true" ]; do
   # Filter repos that have JavaScript or TypeScript and not starting with "Comm"
   echo "$RESPONSE" \
     | jq -r '
-        .data.organization.repositories.nodes[]
+        .data.user.repositories.nodes[]
         | select(any(.languages.nodes[]?.name; . == "JavaScript" or . == "TypeScript"))
         | .nameWithOwner
       ' \
@@ -121,8 +121,8 @@ while [ "$HAS_NEXT" == "true" ]; do
 
   done
 
-  HAS_NEXT=$(echo "$RESPONSE" | jq -r '.data.organization.repositories.pageInfo.hasNextPage')
-  CURSOR=$(echo "$RESPONSE" | jq -r '.data.organization.repositories.pageInfo.endCursor')
+  HAS_NEXT=$(echo "$RESPONSE" | jq -r '.data.user.repositories.pageInfo.hasNextPage')
+  CURSOR=$(echo "$RESPONSE" | jq -r '.data.user.repositories.pageInfo.endCursor')
 done
 
 read -p "Press Enter to exit..."
