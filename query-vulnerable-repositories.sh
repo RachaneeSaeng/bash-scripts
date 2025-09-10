@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# Source the vulnerability scanner functions
+source "$(dirname "$0")/vulnerability-scanner.sh"
+
 ORG="RachaneeSaeng"
 
 # Choose scan mode: "full" for package+version, "name" for package name only
@@ -98,120 +101,21 @@ HAS_NEXT=true
             echo "$tree" | jq -c '.tree[] | select(.path | test("(package-lock\\.json|pnpm-lock\\.yaml|yarn\\.lock)$"))' | while read -r file; do
                 path=$(echo "$file" | jq -r '.path')
                 blob_sha=$(echo "$file" | jq -r '.sha')
-                # echo "    📄 Found lock file: $path"
+                echo "    📄 Found lock file: $path"
 
                 content=$(gh api repos/$repo/git/blobs/$blob_sha | jq -r '.content' | base64 --decode)
 
-                # Determine lock file type and structure
-                if [[ "$path" == *"package-lock.json"* ]]; then
-                    # npm lock file - detect version
-                    lock_version=$(echo "$content" | jq -r '.lockfileVersion // 1' 2>/dev/null || echo "1")
-                    
-                    if [[ "$SCAN_MODE" == "full" ]]; then
-                        for pkg_ver in "${packages[@]}"; do
-                            pkg="${pkg_ver%:*}"
-                            ver="${pkg_ver#*:}"
-                            
-                            if [[ "$lock_version" == "1" ]]; then
-                                # npm v1: check in dependencies object
-                                if echo "$content" | jq -e --arg pkg "$pkg" --arg ver "$ver" '.dependencies[$pkg].version == $ver' >/dev/null 2>&1; then
-                                    echo "      ⚠️ Vulnerability: $pkg@$ver in $repo@$branch/$path"
-                                fi
-                            else
-                                # npm v2/v3: check in packages object
-                                if echo "$content" | jq -e --arg pkg "$pkg" --arg ver "$ver" '.packages | to_entries[] | select(.key | contains($pkg)) | .value.version == $ver' >/dev/null 2>&1; then
-                                    echo "      ⚠️ Vulnerability: $pkg@$ver in $repo@$branch/$path"
-                                fi
-                            fi
-                        done
-                    else
-                        for pkg_ver in "${packages[@]}"; do
-                            pkg="${pkg_ver%:*}"
-                            if echo "$content" | grep -q -e "$pkg"; then
-                                echo "      ⚠️ Package match $pkg in $repo@$branch/$path"
-                            fi
-                        done
-                    fi
-                    
-                elif [[ "$path" == *"yarn.lock"* ]]; then
-                    # yarn lock file - detect classic vs berry
-                    if echo "$content" | grep -q "^__metadata:"; then
-                        # Yarn Berry format
-                        if [[ "$SCAN_MODE" == "full" ]]; then
-                            for pkg_ver in "${packages[@]}"; do
-                                pkg="${pkg_ver%:*}"
-                                ver="${pkg_ver#*:}"
-                                if echo "$content" | grep -q "\"$pkg@npm.*version: $ver"; then
-                                    echo "      ⚠️ Vulnerability: $pkg@$ver in $repo@$branch/$path"
-                                fi
-                            done
-                        else
-                            for pkg_ver in "${packages[@]}"; do
-                                pkg="${pkg_ver%:*}"
-                                if echo "$content" | grep -q "\"$pkg@npm"; then
-                                    echo "      ⚠️ Package match $pkg in $repo@$branch/$path"
-                                fi
-                            done
+                # Use the new scan_lock_file function
+                scan_results=$(scan_lock_file "$repo@$branch/$path" "$content" "${packages[@]}")
+                
+                if [[ -n "$scan_results" ]]; then
+                    echo "$scan_results" | while IFS=: read -r result_type pkg version file_path; do
+                        if [[ "$result_type" == "VULNERABILITY" ]]; then
+                            echo "      ⚠️ Vulnerability: $pkg@$version in $file_path"
+                        elif [[ "$result_type" == "PACKAGE_MATCH" ]]; then
+                            echo "      ⚠️ Package match $pkg in $file_path"
                         fi
-                    else
-                        # Yarn Classic format
-                        if [[ "$SCAN_MODE" == "full" ]]; then
-                            for pkg_ver in "${packages[@]}"; do
-                                pkg="${pkg_ver%:*}"
-                                ver="${pkg_ver#*:}"
-                                if echo "$content" | grep -A 5 "^\".*$pkg.*\":" | grep -q "version \"$ver\""; then
-                                    echo "      ⚠️ Vulnerability: $pkg@$ver in $repo@$branch/$path"
-                                fi
-                            done
-                        else
-                            for pkg_ver in "${packages[@]}"; do
-                                pkg="${pkg_ver%:*}"
-                                if echo "$content" | grep -q "^\".*$pkg.*\":"; then
-                                    echo "      ⚠️ Package match $pkg in $repo@$branch/$path"
-                                fi
-                            done
-                        fi
-                    fi
-                    
-                elif [[ "$path" == *"pnpm-lock.yaml"* ]]; then
-                    # pnpm lock file - detect old vs new format
-                    if echo "$content" | grep -q "^lockfileVersion: '6"; then
-                        # New pnpm format (v6+)
-                        if [[ "$SCAN_MODE" == "full" ]]; then
-                            for pkg_ver in "${packages[@]}"; do
-                                pkg="${pkg_ver%:*}"
-                                ver="${pkg_ver#*:}"
-                                if echo "$content" | grep -A 2 "  '$pkg':" | grep -q "version: $ver"; then
-                                    echo "      ⚠️ Vulnerability: $pkg@$ver in $repo@$branch/$path"
-                                fi
-                            done
-                        else
-                            for pkg_ver in "${packages[@]}"; do
-                                pkg="${pkg_ver%:*}"
-                                if echo "$content" | grep -q "  '$pkg':"; then
-                                    echo "      ⚠️ Package match $pkg in $repo@$branch/$path"
-                                fi
-                            done
-                        fi
-                    else
-                        # Old pnpm format (v5.x)
-                        if [[ "$SCAN_MODE" == "full" ]]; then
-                            for pkg_ver in "${packages[@]}"; do
-                                pkg="${pkg_ver%:*}"
-                                ver="${pkg_ver#*:}"
-                                if echo "$content" | grep -q "$pkg: $ver"; then
-                                    echo "      ⚠️ Vulnerability: $pkg@$ver in $repo@$branch/$path"
-                                fi
-                            done
-                        else
-                            for pkg_ver in "${packages[@]}"; do
-                                pkg="${pkg_ver%:*}"
-                                if echo "$content" | grep -q "$pkg:"; then
-                                    echo "      ⚠️ Package match $pkg in $repo@$branch/$path"
-                                fi
-                            done
-                        fi
-                    fi
+                    done
                 fi
             done
         done
