@@ -1,0 +1,7 @@
+{
+  "name": "app-with-yarn-lock-berry",
+  "packageManager": "yarn@4.9.4",
+  "devDependencies": {
+    "rimraf": "^5.0.10"
+  }
+}

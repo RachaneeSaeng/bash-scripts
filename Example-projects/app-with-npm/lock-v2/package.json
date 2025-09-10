@@ -1,0 +1,7 @@
+{
+  "name": "app-with-npm-lock-v2",
+  "packageManager": "npm@7.7.6",
+  "devDependencies": {
+    "rimraf": "^5.0.10"
+  }
+}

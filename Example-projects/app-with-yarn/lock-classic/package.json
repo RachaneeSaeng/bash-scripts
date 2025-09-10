@@ -1,0 +1,7 @@
+{
+  "name": "app-with-yarn-lock-classic",  
+  "packageManager": "yarn@1.22.22",  
+  "devDependencies": {    
+    "rimraf": "^5.0.10"
+  }  
+}

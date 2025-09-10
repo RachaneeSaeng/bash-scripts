@@ -1,0 +1,7 @@
+{
+  "name": "app-with-pnpm-lock-new",  
+  "packageManager": "pnpm@8.14.3",  
+  "devDependencies": {    
+    "rimraf": "^5.0.10"
+  } 
+}
